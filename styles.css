@@ -1,0 +1,984 @@
+:root {
+    --bg-white: #ffffff;
+    --surface-card: #ffffff;
+    --surface-cardlet: #f3f4f6;
+    --surface-tray: #e5e7eb;
+    --border-light: #e5e7eb;
+    --border-mid: #d1d5db;
+    --border-black: #000000;
+    --ink-black: #000000;
+    --ink-secondary: rgba(0, 0, 0, 0.5);
+    --ink-body: #4b5563;
+    --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+    --shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.08), 0 2px 6px -2px rgb(0 0 0 / 0.05);
+    --radius-card: 0.5rem;
+    --radius-cardlet: 0.75rem;
+    --radius-btn: 0.375rem;
+    --radius-bar: 1rem;
+    --ease-smooth: cubic-bezier(0.165, 0.84, 0.44, 1);
+    --ease-spring: cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    --font-sans: ui-sans-serif, system-ui, -apple-system, 'Lato', 'Roboto', 'Segoe UI', sans-serif;
+}
+
+*, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html, body {
+    min-height: 100%;
+    background-color: var(--bg-white);
+    color: var(--ink-black);
+    color-scheme: light;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    line-height: 1.5;
+}
+
+body {
+    position: relative;
+    overflow-x: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 28px 16px 56px;
+}
+
+/* Slowly rotating monochrome spiral watermark (matching tamayaren.xyz) */
+.bg-spiral-layer {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 0;
+}
+
+.bg-spiral-svg {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 220vmax;
+    height: 220vmax;
+    opacity: 0.048;
+    transform-origin: center center;
+    animation: spiral-rotation 60s linear infinite;
+}
+
+@keyframes spiral-rotation {
+    from { transform: translate(-50%, -50%) rotate(0deg); }
+    to { transform: translate(-50%, -50%) rotate(-360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bg-spiral-svg {
+        animation: none;
+        transform: translate(-50%, -50%);
+    }
+}
+
+/* Custom Monochrome Scrollbar (matching tamayaren.xyz) */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: #f1f1f1;
+    border-radius: 2px;
+}
+
+::-webkit-scrollbar-thumb {
+    background: #4b5563;
+    border-radius: 16px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: #777777;
+}
+
+/* Main Centered Floating Card */
+.main-card {
+    position: relative;
+    z-index: 10;
+    width: 100%;
+    max-width: 780px;
+    background: var(--surface-card);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-xl);
+    border: 1px solid #f0f0f0;
+    padding: 32px 32px 26px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+/* Card Header — Centered Swiss Editorial Rhythm */
+.card-header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 10px;
+}
+
+.brand-mark {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: var(--ink-black);
+    color: var(--bg-white);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: default;
+    transition: transform 6s var(--ease-spring);
+}
+
+.brand-mark:hover {
+    transform: rotate(-360deg) scale(1.1);
+}
+
+.card-header h1 {
+    font-size: 1.5rem;
+    line-height: 2rem;
+    font-weight: 700;
+    color: var(--ink-black);
+    letter-spacing: -0.02em;
+}
+
+.card-header-sub {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: 600;
+    color: var(--ink-secondary);
+}
+
+/* Compact Inline Currency & FX Strip */
+.currency-strip {
+    margin-top: 6px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px 14px;
+    padding: 8px 14px;
+    background: var(--surface-cardlet);
+    border: 2px solid var(--border-light);
+    border-radius: var(--radius-cardlet);
+}
+
+.currency-strip-label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-secondary);
+}
+
+.fx-status {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--ink-body);
+    font-variant-numeric: tabular-nums;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.fx-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #9ca3af;
+    display: inline-block;
+}
+
+.fx-dot.live {
+    background: var(--ink-black);
+}
+
+/* Tab Switcher — Directly modeled after tamayaren.xyz .button-let */
+.tabs-nav {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+}
+
+.tab-btn {
+    appearance: none;
+    background: transparent;
+    border: 2px solid transparent;
+    border-radius: var(--radius-btn);
+    color: var(--ink-secondary);
+    font-family: var(--font-sans);
+    font-size: 1.05rem;
+    font-weight: 700;
+    padding: 10px 26px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: all 0.14s var(--ease-smooth);
+}
+
+.tab-btn:hover {
+    color: var(--ink-black);
+    border-color: var(--border-black);
+    box-shadow: var(--shadow-xl);
+    transform: scale(1.06);
+}
+
+.tab-btn.active {
+    color: var(--ink-black);
+    border-color: var(--border-black);
+    background: var(--bg-white);
+    box-shadow: var(--shadow-md);
+}
+
+.tab-btn.active:hover {
+    transform: scale(1.04);
+    box-shadow: var(--shadow-xl);
+}
+
+/* Signature Black Milestone Bar (tamayaren.xyz h-1 bg-black rounded-2xl) */
+.milestone-bar {
+    width: 100%;
+    height: 4px;
+    background: var(--ink-black);
+    border-radius: var(--radius-bar);
+}
+
+/* Tab Panels */
+.tab-panel {
+    display: none;
+}
+
+.tab-panel.active {
+    display: block;
+    animation: panelFade 0.2s var(--ease-smooth);
+}
+
+@keyframes panelFade {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* DevEx 2-Column Layout inside Main Card */
+.devex-grid {
+    display: grid;
+    grid-template-columns: 1.08fr 0.92fr;
+    gap: 24px;
+    align-items: start;
+}
+
+.section-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.section-heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.section-heading h2 {
+    font-size: 1.125rem;
+    font-weight: 800;
+    color: var(--ink-black);
+    letter-spacing: -0.01em;
+}
+
+.section-heading span {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--ink-secondary);
+}
+
+/* Form Fields */
+.field-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.field-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.field-label {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--ink-black);
+}
+
+.field-hint {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--ink-secondary);
+}
+
+.input-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.input-prefix,
+.input-suffix {
+    position: absolute;
+    color: var(--ink-secondary);
+    font-size: 0.88rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    pointer-events: none;
+}
+
+.input-prefix { left: 12px; }
+.input-suffix { right: 12px; }
+
+.text-input,
+.select-input {
+    width: 100%;
+    background: var(--bg-white);
+    border: 2px solid var(--border-light);
+    border-radius: var(--radius-btn);
+    color: var(--ink-black);
+    font-family: var(--font-sans);
+    font-size: 0.9rem;
+    font-weight: 600;
+    padding: 8px 11px;
+    outline: none;
+    transition: border-color 0.14s var(--ease-smooth), box-shadow 0.14s var(--ease-smooth);
+}
+
+.text-input.mono {
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+}
+
+.text-input.large {
+    font-size: 1.15rem;
+    padding: 10px 12px;
+}
+
+.text-input.has-prefix { padding-left: 36px; }
+.text-input.has-suffix { padding-right: 34px; }
+
+.text-input:focus,
+.select-input:focus {
+    border-color: var(--border-black);
+    box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.08);
+}
+
+.select-input {
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.select-input.compact {
+    width: auto;
+    min-width: 175px;
+    padding: 5px 10px;
+    font-size: 0.82rem;
+}
+
+.two-col-inputs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+/* Monochrome Preset Pills */
+.preset-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.preset-btn {
+    appearance: none;
+    background: var(--surface-cardlet);
+    border: 2px solid var(--border-light);
+    color: var(--ink-body);
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: var(--radius-btn);
+    cursor: pointer;
+    transition: all 0.12s var(--ease-smooth);
+}
+
+.preset-btn:hover {
+    border-color: var(--border-black);
+    color: var(--ink-black);
+    transform: scale(1.04);
+}
+
+.preset-btn.active {
+    background: var(--ink-black);
+    border-color: var(--ink-black);
+    color: var(--bg-white);
+}
+
+/* DevEx Rate Checkboxes (styled as tamayaren.xyz .portfolio-cardlet rows) */
+.rate-checkbox-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.rate-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    background: var(--surface-cardlet);
+    border: 2px solid var(--border-light);
+    border-radius: var(--radius-cardlet);
+    cursor: pointer;
+    user-select: none;
+    transition: all 0.16s var(--ease-spring);
+}
+
+.rate-option:hover {
+    border-color: var(--border-black);
+    transform: scale(1.015);
+}
+
+.rate-option.selected {
+    background: var(--bg-white);
+    border-color: var(--border-black);
+    box-shadow: var(--shadow-md);
+}
+
+.rate-option-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.rate-checkbox {
+    width: 17px;
+    height: 17px;
+    accent-color: var(--ink-black);
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.rate-name {
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: var(--ink-black);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.rate-desc {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--ink-secondary);
+}
+
+.rate-value {
+    font-size: 0.85rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-black);
+    white-space: nowrap;
+}
+
+.rate-pill {
+    font-size: 0.64rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--ink-black);
+    color: var(--bg-white);
+}
+
+.rate-pill.outline {
+    background: transparent;
+    color: var(--ink-black);
+    border: 1.5px solid var(--ink-black);
+}
+
+.reset-link {
+    background: none;
+    border: none;
+    color: var(--ink-black);
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-decoration: underline;
+    cursor: pointer;
+    padding: 0;
+}
+
+.reset-link:hover {
+    opacity: 0.65;
+}
+
+.hidden {
+    display: none !important;
+}
+
+/* Monochrome Notices */
+.notice-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 9px 12px;
+    border-radius: var(--radius-btn);
+    font-size: 0.76rem;
+    font-weight: 600;
+    line-height: 1.4;
+    background: var(--surface-cardlet);
+    border: 2px solid var(--border-light);
+    color: var(--ink-body);
+}
+
+.notice-banner.strong {
+    border-color: var(--border-black);
+    color: var(--ink-black);
+    background: var(--bg-white);
+}
+
+/* Right Column: High-Contrast Monochrome Payout Summary */
+.hero-payout {
+    background: var(--ink-black);
+    color: var(--bg-white);
+    border-radius: var(--radius-cardlet);
+    padding: 18px 20px;
+    margin-bottom: 14px;
+    box-shadow: var(--shadow-md);
+}
+
+.hero-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: rgba(255, 255, 255, 0.6);
+    margin-bottom: 4px;
+}
+
+.hero-amount {
+    font-size: 1.85rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    color: var(--bg-white);
+    line-height: 1.2;
+    word-break: break-word;
+}
+
+.hero-sub {
+    margin-top: 6px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: rgba(255, 255, 255, 0.72);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+}
+
+/* Itemized Breakdown Cardlet */
+.breakdown-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px;
+    background: var(--surface-cardlet);
+    border: 2px solid var(--border-light);
+    border-radius: var(--radius-cardlet);
+    margin-bottom: 14px;
+}
+
+.breakdown-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 0.82rem;
+}
+
+.breakdown-row .label {
+    color: var(--ink-body);
+    font-weight: 600;
+}
+
+.breakdown-row .val {
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    color: var(--ink-black);
+    text-align: right;
+    white-space: nowrap;
+}
+
+.breakdown-row .val.muted {
+    color: var(--ink-body);
+}
+
+.breakdown-divider {
+    height: 1.5px;
+    background: var(--border-mid);
+    margin: 3px 0;
+}
+
+.breakdown-row.total {
+    font-size: 0.88rem;
+}
+
+.breakdown-row.total .label,
+.breakdown-row.total .val {
+    color: var(--ink-black);
+    font-weight: 800;
+}
+
+/* Rate Comparison Mini Cardlets */
+.comparison-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+}
+
+.compare-chip {
+    padding: 9px 10px;
+    background: var(--surface-cardlet);
+    border: 2px solid var(--border-light);
+    border-radius: var(--radius-cardlet);
+    cursor: pointer;
+    transition: all 0.16s var(--ease-spring);
+}
+
+.compare-chip:hover {
+    border-color: var(--border-black);
+    transform: scale(1.025);
+}
+
+.compare-chip.active {
+    background: var(--bg-white);
+    border-color: var(--border-black);
+    box-shadow: var(--shadow-md);
+}
+
+.compare-chip-title {
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--ink-secondary);
+    margin-bottom: 2px;
+}
+
+.compare-chip-val {
+    font-size: 0.82rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-black);
+}
+
+.compare-chip-sub {
+    font-size: 0.68rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-body);
+}
+
+/* Marketplace Tab */
+.mp-top-tray {
+    padding: 16px;
+    background: var(--surface-cardlet);
+    border: 2px solid var(--border-light);
+    border-radius: var(--radius-cardlet);
+    margin-bottom: 18px;
+}
+
+.mp-controls-grid {
+    display: grid;
+    grid-template-columns: 1.35fr 0.55fr 1.1fr;
+    gap: 12px;
+    align-items: end;
+}
+
+.mp-options-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1.5px solid var(--border-mid);
+}
+
+.inline-checkbox {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--ink-black);
+    cursor: pointer;
+    user-select: none;
+}
+
+.inline-checkbox input {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--ink-black);
+    cursor: pointer;
+}
+
+.mp-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+    margin-bottom: 14px;
+}
+
+/* Portfolio-cardlet style for Premium / Non-Premium blocks */
+.mp-cardlet {
+    background: var(--surface-cardlet);
+    border: 2px solid var(--border-light);
+    border-radius: var(--radius-cardlet);
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    transition: border-color 0.16s var(--ease-smooth), box-shadow 0.16s var(--ease-smooth);
+}
+
+.mp-cardlet.premium {
+    border-color: var(--border-black);
+    background: var(--bg-white);
+    box-shadow: var(--shadow-md);
+}
+
+.mp-card-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.mp-card-title {
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: var(--ink-black);
+}
+
+.tier-badge {
+    font-size: 0.7rem;
+    font-weight: 800;
+    padding: 3px 9px;
+    border-radius: 4px;
+    white-space: nowrap;
+}
+
+.tier-badge.solid {
+    background: var(--ink-black);
+    color: var(--bg-white);
+}
+
+.tier-badge.outline {
+    background: var(--bg-white);
+    color: var(--ink-black);
+    border: 1.5px solid var(--ink-black);
+}
+
+.mp-robux-hero {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    background: var(--ink-black);
+    color: var(--bg-white);
+    border-radius: var(--radius-btn);
+}
+
+.mp-cardlet.non-premium .mp-robux-hero {
+    background: var(--bg-white);
+    color: var(--ink-black);
+    border: 2px solid var(--border-mid);
+}
+
+.mp-robux-hero .robux-amount {
+    font-size: 1.5rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+}
+
+.mp-robux-hero .robux-sub {
+    font-size: 0.74rem;
+    font-weight: 600;
+    opacity: 0.68;
+}
+
+.mp-money-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.mp-money-box {
+    padding: 10px;
+    background: var(--surface-cardlet);
+    border: 2px solid var(--border-light);
+    border-radius: var(--radius-btn);
+}
+
+.mp-cardlet.non-premium .mp-money-box {
+    background: var(--bg-white);
+}
+
+.mp-money-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--ink-secondary);
+    margin-bottom: 2px;
+}
+
+.mp-money-value {
+    font-size: 0.96rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-black);
+    word-break: break-word;
+}
+
+.mp-cardlet .breakdown-list {
+    margin-bottom: 0;
+    padding: 11px 12px;
+    background: var(--surface-cardlet);
+}
+
+.mp-cardlet.non-premium .breakdown-list {
+    background: var(--bg-white);
+}
+
+.mp-action-btn {
+    width: 100%;
+    appearance: none;
+    background: var(--bg-white);
+    border: 2px solid var(--border-black);
+    color: var(--ink-black);
+    font-family: var(--font-sans);
+    font-size: 0.84rem;
+    font-weight: 700;
+    padding: 9px 12px;
+    border-radius: var(--radius-btn);
+    cursor: pointer;
+    transition: all 0.14s var(--ease-smooth);
+}
+
+.mp-action-btn:hover {
+    background: var(--ink-black);
+    color: var(--bg-white);
+    box-shadow: var(--shadow-xl);
+    transform: scale(1.025);
+}
+
+/* Card Footnote */
+.card-disclaimer {
+    text-align: center;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    padding-top: 4px;
+}
+
+/* Fixed Bottom-Right Watermark (Exact match to tamayaren.xyz) */
+.fixed-watermark {
+    position: fixed;
+    bottom: 6px;
+    right: 10px;
+    z-index: 50;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--ink-black);
+    opacity: 0.5;
+    pointer-events: none;
+}
+
+.robux-svg {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+}
+
+.robux-svg.lg {
+    width: 28px;
+    height: 28px;
+}
+
+/* Responsive */
+@media (max-width: 780px) {
+    .main-card {
+        padding: 22px 18px 20px;
+    }
+
+    .devex-grid,
+    .mp-cards-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .mp-controls-grid {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .mp-controls-grid .mp-rate-col {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 520px) {
+    body {
+        padding: 14px 10px 44px;
+    }
+
+    .tabs-nav {
+        gap: 8px;
+    }
+
+    .tab-btn {
+        padding: 8px 16px;
+        font-size: 0.95rem;
+    }
+
+    .two-col-inputs,
+    .mp-controls-grid,
+    .mp-money-grid,
+    .comparison-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .hero-amount {
+        font-size: 1.55rem;
+    }
+
+    .select-input.compact {
+        width: 100%;
+    }
+}
