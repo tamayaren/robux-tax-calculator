@@ -168,7 +168,8 @@
         taxTreatyPct: 0,
         mpPrice: 1000,
         mpQty: 1,
-        mpApplyDevexDeductions: false
+        mpApplyDevexDeductions: false,
+        goalAmount: 1000
     };
 
     // Initialize fallback FX map
@@ -186,8 +187,10 @@
             "fx-status-text",
             "tab-btn-devex",
             "tab-btn-marketplace",
+            "tab-btn-goal",
             "panel-devex",
             "panel-marketplace",
+            "panel-goal",
             // DevEx inputs
             "devex-robux",
             "devex-min-warning",
@@ -258,7 +261,46 @@
             "mp-nonprem-usd-label",
             "mp-nonprem-upsell",
             "mp-nonprem-sales-min",
-            "mp-nonprem-send-btn"
+            "mp-nonprem-send-btn",
+            // Target Payout inputs
+            "goal-amount",
+            "goal-amount-label",
+            "goal-amount-prefix",
+            "goal-rate-select",
+            "goal-tax-pct",
+            "goal-edit-fees-btn",
+            "goal-fees-summary-text",
+            // Target Payout outputs
+            "goal-robux",
+            "goal-gross-sub",
+            "goal-payout-sub",
+            "goal-min-warning",
+            "goal-min-warning-text",
+            "goal-unreachable-warning",
+            "goal-bd-target-label",
+            "goal-bd-target",
+            "goal-bd-rate-label",
+            "goal-bd-rate",
+            "goal-bd-fx-rate",
+            "goal-bd-gross-label",
+            "goal-bd-gross",
+            "goal-bd-tax-label",
+            "goal-bd-tax",
+            "goal-bd-transfer-label",
+            "goal-bd-transfer",
+            "goal-bd-fx-label",
+            "goal-bd-fx",
+            "goal-bd-net-label",
+            "goal-bd-net",
+            "goal-bd-over",
+            "goal-bd-tax-robux",
+            "goal-cmp-chip-old",
+            "goal-cmp-chip-new",
+            "goal-cmp-chip-us18",
+            "goal-cmp-old-val",
+            "goal-cmp-new-val",
+            "goal-cmp-us18-val",
+            "goal-send-btn"
         ];
         ids.forEach((id) => {
             el[id] = document.getElementById(id);
@@ -313,10 +355,11 @@
         return state.customFxFeePct !== null ? state.customFxFeePct : getDefaultFxFeePct();
     }
 
-    // Core DevEx calculation (reused by both tabs)
-    function calculateDevEx(robuxAmount, applyDeductions = true) {
+    // Core DevEx calculation (reused by all tabs)
+    // `overrides` can swap the DevEx rate tier ({ rateId }) or the withholding % ({ taxPct }) without touching state.
+    function calculateDevEx(robuxAmount, applyDeductions = true, overrides = {}) {
         const robux = Math.max(0, Math.floor(Number(robuxAmount) || 0));
-        const rateObj = DEVEX_RATES[state.devexRateId] || DEVEX_RATES.new;
+        const rateObj = DEVEX_RATES[overrides.rateId || state.devexRateId] || DEVEX_RATES.new;
         const method = TIPALTI_METHODS[state.payoutMethodId] || TIPALTI_METHODS.echeck;
         const exRate = getExchangeRate(state.currency);
 
@@ -349,7 +392,7 @@
             };
         }
 
-        const taxPct = clamp(Number(state.taxTreatyPct) || 0, 0, 100);
+        const taxPct = clamp(Number(overrides.taxPct !== undefined ? overrides.taxPct : state.taxTreatyPct) || 0, 0, 100);
         const taxUSD = grossUSD * (taxPct / 100);
         const afterTaxUSD = Math.max(0, grossUSD - taxUSD);
 
@@ -403,6 +446,51 @@
         };
     }
 
+    // Reverse DevEx calculation: fewest Earned Robux whose net payout reaches `targetLocal` (in the selected currency).
+    // Undoes the forward steps in reverse order: FX fee, Tipalti transfer fee (flat + capped %), withholding tax, DevEx rate.
+    function calculateRobuxForTarget(targetLocal, overrides = {}) {
+        const target = Math.max(0, Number(targetLocal) || 0);
+        const rateObj = DEVEX_RATES[overrides.rateId || state.devexRateId] || DEVEX_RATES.new;
+        const method = TIPALTI_METHODS[state.payoutMethodId] || TIPALTI_METHODS.echeck;
+        const exRate = getExchangeRate(state.currency);
+        const taxPct = clamp(Number(overrides.taxPct !== undefined ? overrides.taxPct : state.taxTreatyPct) || 0, 0, 100);
+        const flatFeeUSD = clamp(Number(getEffectiveFlatFeeUSD()) || 0, 0, 10000);
+        const fxFeePct = clamp(Number(getEffectiveFxFeePct()) || 0, 0, 100);
+        const calcOverrides = { rateId: rateObj.id, taxPct };
+
+        if (target === 0) {
+            return { target, reachable: true, robux: 0, result: calculateDevEx(0, true, calcOverrides) };
+        }
+        if (taxPct >= 100 || fxFeePct >= 100 || method.percentFee >= 100) {
+            return { target, reachable: false, robux: Infinity, result: null };
+        }
+
+        // 1. Before the FX fee: net = afterTransfer × (1 − fx%)
+        const netUSD = target / exRate;
+        const afterTransferUSD = netUSD / (1 - fxFeePct / 100);
+
+        // 2. Before the Tipalti fee: afterTransfer = afterTax − flat − min(afterTax × p%, cap)
+        const pct = method.percentFee / 100;
+        let afterTaxUSD = (afterTransferUSD + flatFeeUSD) / (1 - pct);
+        if (method.percentCapUSD !== null && afterTaxUSD * pct > method.percentCapUSD) {
+            afterTaxUSD = afterTransferUSD + flatFeeUSD + method.percentCapUSD;
+        }
+
+        // 3. Before withholding: afterTax = gross × (1 − t%)
+        const grossUSD = afterTaxUSD / (1 - taxPct / 100);
+
+        // 4. Robux at the DevEx rate, rounded up to a whole Robux
+        let robux = Math.max(1, Math.ceil(grossUSD / rateObj.rate));
+
+        // Settle floating-point drift against the forward calculation so the result is the exact minimum
+        const tolerance = target * 1e-12;
+        const meetsTarget = (r) => calculateDevEx(r, true, calcOverrides).netLocal >= target - tolerance;
+        for (let i = 0; i < 10 && !meetsTarget(robux); i++) robux++;
+        for (let i = 0; i < 10 && robux > 1 && meetsTarget(robux - 1); i++) robux--;
+
+        return { target, reachable: true, robux, result: calculateDevEx(robux, true, calcOverrides) };
+    }
+
     // Persistence
     function saveState() {
         try {
@@ -417,7 +505,8 @@
                 taxTreatyPct: state.taxTreatyPct,
                 mpPrice: state.mpPrice,
                 mpQty: state.mpQty,
-                mpApplyDevexDeductions: state.mpApplyDevexDeductions
+                mpApplyDevexDeductions: state.mpApplyDevexDeductions,
+                goalAmount: state.goalAmount
             };
             localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
         } catch (_) {
@@ -430,7 +519,7 @@
             const raw = localStorage.getItem(STORAGE_KEY);
             if (!raw) return;
             const parsed = JSON.parse(raw);
-            if (parsed.activeTab === "devex" || parsed.activeTab === "marketplace") {
+            if (parsed.activeTab === "devex" || parsed.activeTab === "marketplace" || parsed.activeTab === "goal") {
                 state.activeTab = parsed.activeTab;
             }
             if (CURRENCIES.some((c) => c.code === parsed.currency)) {
@@ -462,6 +551,9 @@
             }
             if (typeof parsed.mpApplyDevexDeductions === "boolean") {
                 state.mpApplyDevexDeductions = parsed.mpApplyDevexDeductions;
+            }
+            if (Number.isFinite(Number(parsed.goalAmount)) && Number(parsed.goalAmount) >= 0) {
+                state.goalAmount = Number(parsed.goalAmount);
             }
         } catch (_) {
             // Ignore malformed storage
@@ -575,6 +667,8 @@
         el["mp-qty"].value = state.mpQty;
         el["mp-rate-select"].value = state.devexRateId;
         el["mp-apply-deductions"].checked = state.mpApplyDevexDeductions;
+        el["goal-amount"].value = state.goalAmount > 0 ? state.goalAmount : "";
+        el["goal-tax-pct"].value = state.taxTreatyPct;
 
         syncRateCheckboxes();
         syncActiveTabUI();
@@ -588,19 +682,19 @@
             el[`rate-check-${id}`].checked = isSelected;
             el[`rate-opt-${id}`].classList.toggle("selected", isSelected);
             el[`cmp-chip-${id}`].classList.toggle("active", isSelected);
+            el[`goal-cmp-chip-${id}`].classList.toggle("active", isSelected);
         });
         el["mp-rate-select"].value = state.devexRateId;
+        el["goal-rate-select"].value = state.devexRateId;
     }
 
     function syncActiveTabUI() {
-        const isDevEx = state.activeTab === "devex";
-        el["tab-btn-devex"].classList.toggle("active", isDevEx);
-        el["tab-btn-devex"].setAttribute("aria-selected", String(isDevEx));
-        el["panel-devex"].classList.toggle("active", isDevEx);
-
-        el["tab-btn-marketplace"].classList.toggle("active", !isDevEx);
-        el["tab-btn-marketplace"].setAttribute("aria-selected", String(!isDevEx));
-        el["panel-marketplace"].classList.toggle("active", !isDevEx);
+        ["devex", "marketplace", "goal"].forEach((tab) => {
+            const isActive = state.activeTab === tab;
+            el[`tab-btn-${tab}`].classList.toggle("active", isActive);
+            el[`tab-btn-${tab}`].setAttribute("aria-selected", String(isActive));
+            el[`panel-${tab}`].classList.toggle("active", isActive);
+        });
     }
 
     function syncTipaltiResetVisibility() {
@@ -771,9 +865,130 @@
         });
     }
 
+    // Render Target Payout Tab
+    function renderGoal() {
+        const cur = state.currency;
+        const meta = getCurrencyMeta(cur);
+        const ex = getExchangeRate(cur);
+        const rateObj = DEVEX_RATES[state.devexRateId] || DEVEX_RATES.new;
+        const method = TIPALTI_METHODS[state.payoutMethodId] || TIPALTI_METHODS.echeck;
+        const goal = calculateRobuxForTarget(state.goalAmount);
+        const res = goal.result;
+
+        const toLocal = (usd) => formatCurrency(usd * ex, cur);
+        const toLocalDeduction = (usd) => usd > 0 ? `-${toLocal(usd)}` : toLocal(0);
+        const withUSD = (usd) => cur === "USD"
+            ? formatCurrency(usd, "USD")
+            : `${toLocal(usd)} ≈ ${formatCurrency(usd, "USD")}`;
+
+        // Inputs reflect the selected currency and the shared tax %
+        el["goal-amount-label"].textContent = `Payout You Want (${cur})`;
+        el["goal-amount-prefix"].textContent = meta.symbol.trim();
+        if (document.activeElement !== el["goal-tax-pct"]) {
+            el["goal-tax-pct"].value = state.taxTreatyPct;
+        }
+
+        // Tipalti settings summary (edited on the DevEx tab)
+        const fxPct = clamp(Number(getEffectiveFxFeePct()) || 0, 0, 100);
+        let feeSummary = `${method.name}: ${withUSD(clamp(Number(getEffectiveFlatFeeUSD()) || 0, 0, 10000))} flat`;
+        if (method.percentFee > 0) {
+            feeSummary += ` + ${method.percentFee}%`;
+            if (method.percentCapUSD !== null) feeSummary += ` (cap ${withUSD(method.percentCapUSD)})`;
+        }
+        feeSummary += `, ${formatNumber(fxPct, 2).replace(/\.00$/, "")}% FX fee.`;
+        el["goal-fees-summary-text"].textContent = feeSummary;
+
+        // Static rate rows
+        el["goal-bd-target-label"].textContent = `Target Payout (${cur})`;
+        el["goal-bd-target"].textContent = `${formatCurrency(goal.target, cur)} ${cur}`;
+        el["goal-bd-rate-label"].textContent = `DevEx Rate (${rateObj.label.replace(" DevEx Rate", "")})`;
+        el["goal-bd-rate"].textContent = cur === "USD"
+            ? `${formatCurrency(rateObj.rate, "USD", 4)} / R$`
+            : `${formatCurrency(rateObj.rate, "USD", 4)} ≈ ${formatCurrency(rateObj.rate * ex, cur, 5)} / R$`;
+        el["goal-bd-fx-rate"].textContent = cur === "USD"
+            ? "1 USD = 1 USD"
+            : `1 USD = ${formatNumber(ex, ex >= 100 ? 2 : 4)} ${cur}`;
+
+        el["goal-unreachable-warning"].classList.toggle("hidden", goal.reachable);
+        el["goal-send-btn"].disabled = !goal.reachable || goal.robux === 0;
+
+        if (!goal.reachable) {
+            el["goal-robux"].textContent = "Not reachable";
+            el["goal-gross-sub"].textContent = "Withholding or a fee is set to 100%";
+            el["goal-payout-sub"].textContent = "";
+            el["goal-min-warning"].classList.add("hidden");
+            ["gross", "tax", "transfer", "fx", "over"].forEach((key) => {
+                el[`goal-bd-${key}`].textContent = "—";
+            });
+            el["goal-bd-net"].textContent = "—";
+            el["goal-bd-tax-robux"].textContent = "—";
+        } else {
+            // Hero
+            el["goal-robux"].textContent = `${formatNumber(goal.robux)} R$`;
+            el["goal-gross-sub"].textContent = `Gross: ${formatCurrency(res.grossUSD, "USD")} USD`;
+            el["goal-payout-sub"].textContent = goal.robux > 0
+                ? `Pays ${formatCurrency(res.netLocal, cur)} ${cur}`
+                : "Enter a target payout to calculate";
+
+            // 30,000 R$ minimum per DevEx request
+            const belowMin = goal.robux > 0 && goal.robux < MIN_DEVEX_ROBUX;
+            el["goal-min-warning"].classList.toggle("hidden", !belowMin);
+            if (belowMin) {
+                const minRes = calculateDevEx(MIN_DEVEX_ROBUX, true);
+                el["goal-min-warning-text"].textContent =
+                    `This is below the ${formatNumber(MIN_DEVEX_ROBUX)} R$ minimum per DevEx request. ` +
+                    `Cashing out the minimum pays ${formatCurrency(minRes.netLocal, cur)} ${cur}.`;
+            }
+
+            // Itemized breakdown of the payout for the required Robux
+            el["goal-bd-gross-label"].textContent = `Gross DevEx (${formatNumber(goal.robux)} R$)`;
+            el["goal-bd-gross"].textContent = toLocal(res.grossUSD);
+            el["goal-bd-tax-label"].textContent = `Withholding Tax Treaty (${formatNumber(res.taxPct, 1)}%)`;
+            el["goal-bd-tax"].textContent = toLocalDeduction(res.taxUSD);
+
+            let transferLabel = `Tipalti Fee (${withUSD(res.flatFeeUSD)}`;
+            if (res.method.percentFee > 0) {
+                transferLabel += ` + ${res.method.percentFee}%`;
+                if (res.method.percentCapUSD !== null) {
+                    transferLabel += `, cap ${withUSD(res.method.percentCapUSD)}`;
+                }
+            }
+            transferLabel += ")";
+            el["goal-bd-transfer-label"].textContent = transferLabel;
+            el["goal-bd-transfer"].textContent = toLocalDeduction(res.transferFeeUSD);
+
+            el["goal-bd-fx-label"].textContent = `Tipalti FX Conversion Fee (${formatNumber(res.fxFeePct, 2).replace(/\.00$/, "")}%)`;
+            el["goal-bd-fx"].textContent = toLocalDeduction(res.fxFeeUSD);
+
+            el["goal-bd-net-label"].textContent = `You Receive (${cur})`;
+            el["goal-bd-net"].textContent = `${formatCurrency(res.netLocal, cur)} ${cur}`;
+            el["goal-bd-over"].textContent = `+${formatCurrency(Math.max(0, res.netLocal - goal.target), cur)}`;
+
+            // Robux that only exist to cover the withholding tax
+            const noTax = calculateRobuxForTarget(state.goalAmount, { taxPct: 0 });
+            const taxRobux = Math.max(0, goal.robux - noTax.robux);
+            el["goal-bd-tax-robux"].textContent = `${taxRobux > 0 ? "+" : ""}${formatNumber(taxRobux)} R$`;
+        }
+
+        // Robux needed per rate tier
+        ["old", "new", "us18"].forEach((id) => {
+            const cGoal = calculateRobuxForTarget(state.goalAmount, { rateId: id });
+            el[`goal-cmp-${id}-val`].textContent = cGoal.reachable
+                ? `${formatNumber(cGoal.robux)} R$`
+                : "—";
+        });
+
+        // Highlight target presets
+        document.querySelectorAll("[data-goal-preset]").forEach((btn) => {
+            const gVal = Number(btn.getAttribute("data-goal-preset"));
+            btn.classList.toggle("active", gVal === state.goalAmount);
+        });
+    }
+
     function renderAll() {
         renderDevEx();
         renderMarketplace();
+        renderGoal();
     }
 
     // Event Wiring
@@ -787,6 +1002,12 @@
 
         el["tab-btn-marketplace"].addEventListener("click", () => {
             state.activeTab = "marketplace";
+            syncActiveTabUI();
+            saveState();
+        });
+
+        el["tab-btn-goal"].addEventListener("click", () => {
+            state.activeTab = "goal";
             syncActiveTabUI();
             saveState();
         });
@@ -853,6 +1074,7 @@
             });
 
             cmpChip.addEventListener("click", selectRate);
+            el[`goal-cmp-chip-${id}`].addEventListener("click", selectRate);
         });
 
         // Tipalti Method
@@ -928,6 +1150,15 @@
             saveState();
         });
 
+        // Target Payout tab's synced withholding % input
+        el["goal-tax-pct"].addEventListener("input", (e) => {
+            state.taxTreatyPct = clamp(Number(e.target.value) || 0, 0, 100);
+            el["tax-treaty-pct"].value = state.taxTreatyPct;
+            el["tax-treaty-preset"].value = "0";
+            renderAll();
+            saveState();
+        });
+
         // Marketplace Price input
         el["mp-price"].addEventListener("input", (e) => {
             state.mpPrice = Math.max(0, Math.floor(Number(e.target.value) || 0));
@@ -968,6 +1199,55 @@
             state.mpApplyDevexDeductions = e.target.checked;
             renderMarketplace();
             saveState();
+        });
+
+        // Target Payout amount input
+        el["goal-amount"].addEventListener("input", (e) => {
+            state.goalAmount = Math.max(0, Number(e.target.value) || 0);
+            renderGoal();
+            saveState();
+        });
+
+        // Target Payout presets
+        document.querySelectorAll("[data-goal-preset]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const val = Number(btn.getAttribute("data-goal-preset"));
+                state.goalAmount = val;
+                el["goal-amount"].value = val;
+                renderGoal();
+                saveState();
+            });
+        });
+
+        // Target Payout synced DevEx rate dropdown
+        el["goal-rate-select"].addEventListener("change", (e) => {
+            if (DEVEX_RATES[e.target.value]) {
+                state.devexRateId = e.target.value;
+                syncRateCheckboxes();
+                renderAll();
+                saveState();
+            }
+        });
+
+        // Jump to the DevEx tab to edit Tipalti fees
+        el["goal-edit-fees-btn"].addEventListener("click", () => {
+            state.activeTab = "devex";
+            syncActiveTabUI();
+            saveState();
+            el["tipalti-method"].scrollIntoView({ behavior: "smooth", block: "center" });
+        });
+
+        // Send the required Robux to the DevEx tab
+        el["goal-send-btn"].addEventListener("click", () => {
+            const goal = calculateRobuxForTarget(state.goalAmount);
+            if (!goal.reachable || goal.robux === 0) return;
+            state.devexRobux = goal.robux;
+            el["devex-robux"].value = goal.robux;
+            state.activeTab = "devex";
+            syncActiveTabUI();
+            renderAll();
+            saveState();
+            window.scrollTo({ top: 0, behavior: "smooth" });
         });
 
         // Send earned Robux from Marketplace directly to DevEx tab

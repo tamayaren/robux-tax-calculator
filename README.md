@@ -1,6 +1,6 @@
 ### Robux DevEx & Marketplace Calculator
 
-A static GitHub Pages calculator for Roblox creators with two tabs:
+A static GitHub Pages calculator for Roblox creators with three tabs:
 
 #### DevEx Tab
 - **Multi-currency support** across 27 global currencies with live USD exchange rate lookups (and offline fallbacks).
@@ -17,5 +17,12 @@ A static GitHub Pages calculator for Roblox creators with two tabs:
 #### Marketplace Tab
 - Calculates actual Robux earned from an item listing price for **Premium users** (70% earned / 30% fee) and **Non-Premium users** (10% earned / 90% legacy fee), plus reverse pricing and sales count multiplier.
 - Displays **DevEx total (USD)** and conversion **in your selected currency** (with optional DevEx tax & Tipalti fee preview and one-click transfer to the DevEx tab).
+
+#### Target Payout Tab
+- Enter the payout you want **in your selected currency** and get the **minimum Earned Robux** to DevEx for it, rounded up to a whole Robux.
+- Uses the same DevEx rate, withholding tax treaty %, Tipalti payout method, flat fee and FX fee as the DevEx tab (rate and withholding can be changed right on the tab).
+- Works the fees back in reverse order: `before FX = net ÷ (1 − FX%)`, `after tax = before FX + flat fee + min(after tax × %fee, cap)`, `gross = after tax ÷ (1 − withholding%)`, `Robux = ceil(gross ÷ DevEx rate)`.
+- Shows the full breakdown for that Robux amount (gross, withholding, Tipalti fee, FX fee, what you actually receive and how much rounding puts you over the target), the Robux added by withholding tax, and the Robux needed at each rate tier.
+- Flags results below the **30,000 R$** DevEx minimum, and sends the Robux amount to the DevEx tab in one click.
 
 Built with zero build dependencies using vanilla HTML, CSS, and JavaScript for instant GitHub Pages deployment.

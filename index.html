@@ -5,11 +5,11 @@
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Robux Tax Calculator</title>
-    <meta name="description" content="Calculate Roblox DevEx payouts across currencies, Old/New/U.S. 18+ DevEx rates, Tipalti wire/PayPal/FX fees, withholding tax treaties, and Marketplace earnings for Premium &amp; Non-Premium users.">
+    <meta name="description" content="Calculate Roblox DevEx payouts across currencies, Old/New/U.S. 18+ DevEx rates, Tipalti wire/PayPal/FX fees, withholding tax treaties, and Marketplace earnings for Premium &amp; Non-Premium users, and the Robux needed for a target payout.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./styles.css?v=2">
+    <link rel="stylesheet" href="./styles.css?v=3">
 </head>
 <body>
     <!-- Slowly Rotating Monochrome Spiral Background (matching tamayaren.xyz) -->
@@ -38,7 +38,7 @@
             </div>
             <div>
                 <h1>Robux Calculator</h1>
-                <p class="card-header-sub">DevEx &amp; Marketplace Earnings</p>
+                <p class="card-header-sub">DevEx, Marketplace &amp; Target Payout</p>
             </div>
 
             <!-- Currency Selector & Live FX Indicator -->
@@ -59,6 +59,9 @@
             </button>
             <button id="tab-btn-marketplace" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-marketplace" type="button">
                 Marketplace
+            </button>
+            <button id="tab-btn-goal" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-goal" type="button">
+                Target Payout
             </button>
         </nav>
 
@@ -446,12 +449,182 @@
             </div>
         </section>
 
+        <!-- TAB 3: TARGET PAYOUT (REVERSE DEVEX) CALCULATOR -->
+        <section id="panel-goal" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-goal">
+            <div class="devex-grid">
+                <!-- Left Column: Target & Settings -->
+                <div class="section-stack">
+                    <!-- Target Payout Input -->
+                    <div class="field-group">
+                        <div class="field-header">
+                            <label id="goal-amount-label" class="field-label" for="goal-amount">Payout You Want (USD)</label>
+                            <span class="field-hint">After tax &amp; Tipalti</span>
+                        </div>
+                        <div class="input-wrapper">
+                            <span id="goal-amount-prefix" class="input-prefix" aria-hidden="true">$</span>
+                            <input id="goal-amount" class="text-input mono large has-prefix" type="number" min="0" step="any" placeholder="1000" inputmode="decimal">
+                        </div>
+                        <div class="preset-row" aria-label="Quick target payout presets">
+                            <button type="button" class="preset-btn" data-goal-preset="100">100</button>
+                            <button type="button" class="preset-btn" data-goal-preset="500">500</button>
+                            <button type="button" class="preset-btn" data-goal-preset="1000">1,000</button>
+                            <button type="button" class="preset-btn" data-goal-preset="5000">5,000</button>
+                            <button type="button" class="preset-btn" data-goal-preset="10000">10,000</button>
+                            <button type="button" class="preset-btn" data-goal-preset="50000">50,000</button>
+                        </div>
+                    </div>
+
+                    <!-- Synced DevEx Rate -->
+                    <div class="field-group">
+                        <div class="field-header">
+                            <label class="field-label" for="goal-rate-select">DevEx Rate (Synced)</label>
+                            <span class="field-hint">Old, New &amp; U.S. rates</span>
+                        </div>
+                        <select id="goal-rate-select" class="select-input">
+                            <option value="new">New — $0.0038 / R$</option>
+                            <option value="old">Old — $0.0035 / R$</option>
+                            <option value="us18">U.S. 18+ — $0.0054 / R$</option>
+                        </select>
+                    </div>
+
+                    <!-- Synced Withholding Tax Treaty -->
+                    <div class="field-group">
+                        <div class="field-header">
+                            <label class="field-label" for="goal-tax-pct">Withholding Tax Treaty (%)</label>
+                            <span class="field-hint">Synced with DevEx tab</span>
+                        </div>
+                        <div class="input-wrapper">
+                            <input id="goal-tax-pct" class="text-input mono has-suffix" type="number" min="0" max="100" step="0.5" value="0">
+                            <span class="input-suffix">%</span>
+                        </div>
+                        <div class="preset-row" aria-label="Common withholding tax rates">
+                            <button type="button" class="preset-btn active" data-tax-preset="0">0%</button>
+                            <button type="button" class="preset-btn" data-tax-preset="5">5%</button>
+                            <button type="button" class="preset-btn" data-tax-preset="10">10%</button>
+                            <button type="button" class="preset-btn" data-tax-preset="15">15%</button>
+                            <button type="button" class="preset-btn" data-tax-preset="30">30%</button>
+                        </div>
+                    </div>
+
+                    <!-- Tipalti Settings Summary (edited on the DevEx tab) -->
+                    <div class="field-group">
+                        <div class="field-header">
+                            <span class="field-label">Tipalti Fees (Synced)</span>
+                            <button id="goal-edit-fees-btn" type="button" class="reset-link">Edit on DevEx tab</button>
+                        </div>
+                        <div id="goal-fees-summary" class="notice-banner">
+                            <span>ℹ</span>
+                            <span id="goal-fees-summary-text">eCheck / Local Bank Transfer</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Column: Required Robux & Breakdown -->
+                <div>
+                    <div class="section-heading">
+                        <h2>Robux Needed</h2>
+                        <span>Rounded Up</span>
+                    </div>
+
+                    <div class="hero-payout">
+                        <div class="hero-label">DevEx At Least</div>
+                        <div id="goal-robux" class="hero-amount">0 R$</div>
+                        <div class="hero-sub">
+                            <span id="goal-gross-sub">Gross: $0.00 USD</span>
+                            <span id="goal-payout-sub">Enter a target payout to calculate</span>
+                        </div>
+                    </div>
+
+                    <div id="goal-min-warning" class="notice-banner strong hidden" style="margin-bottom: 12px;" role="status">
+                        <span>⚠</span>
+                        <span id="goal-min-warning-text">Roblox requires at least 30,000 Earned Robux per DevEx request.</span>
+                    </div>
+
+                    <div id="goal-unreachable-warning" class="notice-banner strong hidden" style="margin-bottom: 12px;" role="status">
+                        <span>⚠</span>
+                        <span>This payout can't be reached with a 100% withholding tax or fee.</span>
+                    </div>
+
+                    <div class="breakdown-list">
+                        <div class="breakdown-row">
+                            <span id="goal-bd-target-label" class="label">Target Payout (USD)</span>
+                            <span id="goal-bd-target" class="val">$0.00</span>
+                        </div>
+                        <div class="breakdown-row">
+                            <span id="goal-bd-rate-label" class="label">DevEx Rate (New)</span>
+                            <span id="goal-bd-rate" class="val">$0.0038 / R$</span>
+                        </div>
+                        <div class="breakdown-row">
+                            <span class="label">Exchange Rate</span>
+                            <span id="goal-bd-fx-rate" class="val">1 USD = 1 USD</span>
+                        </div>
+                        <div class="breakdown-divider"></div>
+                        <div class="breakdown-row">
+                            <span id="goal-bd-gross-label" class="label">Gross DevEx (USD)</span>
+                            <span id="goal-bd-gross" class="val">$0.00</span>
+                        </div>
+                        <div class="breakdown-row">
+                            <span id="goal-bd-tax-label" class="label">Withholding Tax Treaty (0%)</span>
+                            <span id="goal-bd-tax" class="val muted">$0.00</span>
+                        </div>
+                        <div class="breakdown-row">
+                            <span id="goal-bd-transfer-label" class="label">Tipalti Fee</span>
+                            <span id="goal-bd-transfer" class="val muted">$0.00</span>
+                        </div>
+                        <div class="breakdown-row">
+                            <span id="goal-bd-fx-label" class="label">Tipalti FX Conversion Fee (0%)</span>
+                            <span id="goal-bd-fx" class="val muted">$0.00</span>
+                        </div>
+                        <div class="breakdown-divider"></div>
+                        <div class="breakdown-row total">
+                            <span id="goal-bd-net-label" class="label">You Receive (USD)</span>
+                            <span id="goal-bd-net" class="val">$0.00 USD</span>
+                        </div>
+                        <div class="breakdown-row">
+                            <span class="label">Over Target (from rounding up)</span>
+                            <span id="goal-bd-over" class="val muted">$0.00</span>
+                        </div>
+                        <div class="breakdown-divider"></div>
+                        <div class="breakdown-row">
+                            <span class="label">Robux Added by Withholding Tax</span>
+                            <span id="goal-bd-tax-robux" class="val">0 R$</span>
+                        </div>
+                    </div>
+
+                    <div class="field-group">
+                        <div class="field-header">
+                            <span class="field-label">Robux Needed per Rate Tier</span>
+                            <span class="field-hint">Click to switch</span>
+                        </div>
+                        <div class="comparison-grid">
+                            <div id="goal-cmp-chip-old" class="compare-chip">
+                                <div class="compare-chip-title">Old ($0.0035)</div>
+                                <div id="goal-cmp-old-val" class="compare-chip-val">0 R$</div>
+                            </div>
+                            <div id="goal-cmp-chip-new" class="compare-chip active">
+                                <div class="compare-chip-title">New ($0.0038)</div>
+                                <div id="goal-cmp-new-val" class="compare-chip-val">0 R$</div>
+                            </div>
+                            <div id="goal-cmp-chip-us18" class="compare-chip">
+                                <div class="compare-chip-title">U.S. ($0.0054)</div>
+                                <div id="goal-cmp-us18-val" class="compare-chip-val">0 R$</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button id="goal-send-btn" type="button" class="mp-action-btn" style="margin-top: 14px;">
+                        Send to DevEx Tab →
+                    </button>
+                </div>
+            </div>
+        </section>
+
         <p class="card-disclaimer">Estimates only — verify exact Tipalti fees, FX rates, and W-8BEN/W-9 tax treaties in Roblox Creator Hub.</p>
     </main>
 
     <!-- Fixed Bottom-Right Watermark (matching tamayaren.xyz) -->
     <p class="fixed-watermark">Tamayaren © 2026</p>
 
-    <script src="./app.js?v=2"></script>
+    <script src="./app.js?v=3"></script>
 </body>
 </html>
