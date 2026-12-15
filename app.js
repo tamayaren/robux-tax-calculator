@@ -210,17 +210,19 @@
             "devex-net-local",
             "devex-net-usd",
             "devex-retention",
-            "bd-gross-usd",
+            "bd-gross-label",
+            "bd-gross",
             "bd-tax-label",
-            "bd-tax-usd",
+            "bd-tax",
             "bd-transfer-label",
-            "bd-transfer-usd",
+            "bd-transfer",
             "bd-fx-label",
-            "bd-fx-usd",
-            "bd-net-usd",
-            "bd-net-local",
-            "bd-net-local-label",
+            "bd-fx",
+            "bd-net-label",
+            "bd-net",
             "bd-eff-rate",
+            "bd-actual-take",
+            "bd-tax-offset",
             "cmp-old-val",
             "cmp-old-sub",
             "cmp-new-val",
@@ -341,7 +343,9 @@
                 netLocal: grossLocal,
                 retentionPct: robux > 0 ? 100 : 0,
                 feesExceedPayout: false,
-                effectiveRateUSD: robux > 0 ? rateObj.rate : 0
+                effectiveRateUSD: robux > 0 ? rateObj.rate : 0,
+                actualTakeRobux: robux,
+                taxOffsetRobux: 0
             };
         }
 
@@ -364,6 +368,16 @@
         const netUSD = Math.max(0, afterTransferUSD - fxFeeUSD);
         const netLocal = netUSD * exRate;
 
+        // Robux-equivalent actually kept: net payout valued back at the gross DevEx rate
+        const actualTakeRobux = Math.floor(netUSD / rateObj.rate);
+
+        // Extra Robux needed so the after-tax amount equals the untaxed gross.
+        // Tipalti fees only depend on the after-tax amount, so matching it also matches the net payout.
+        // R * t / (100 - t), rounded up to a whole Robux; unreachable at 100% withholding.
+        const taxOffsetRobux = taxPct >= 100
+            ? Infinity
+            : Math.ceil((robux * taxPct) / (100 - taxPct));
+
         return {
             robux,
             rateObj,
@@ -383,7 +397,9 @@
             netLocal,
             retentionPct: grossUSD > 0 ? (netUSD / grossUSD) * 100 : 0,
             feesExceedPayout,
-            effectiveRateUSD: robux > 0 ? netUSD / robux : 0
+            effectiveRateUSD: robux > 0 ? netUSD / robux : 0,
+            actualTakeRobux,
+            taxOffsetRobux
         };
     }
 
@@ -621,34 +637,43 @@
             ? `${formatNumber(res.retentionPct, 1)}% kept after deductions`
             : "Enter Earned Robux to calculate";
 
-        // Itemized Breakdown
-        el["bd-gross-usd"].textContent = formatCurrency(res.grossUSD, "USD");
-        el["bd-tax-label"].textContent = `Withholding Tax Treaty (${formatNumber(res.taxPct, 1)}%)`;
-        el["bd-tax-usd"].textContent = res.taxUSD > 0 ? `-${formatCurrency(res.taxUSD, "USD")}` : "$0.00";
+        // Itemized Breakdown (shown in the selected currency)
+        const ex = res.exRate;
+        const toLocal = (usd) => formatCurrency(usd * ex, cur);
+        const toLocalDeduction = (usd) => usd > 0 ? `-${toLocal(usd)}` : toLocal(0);
+        // USD-defined fees keep their USD origin visible when converted
+        const withUSD = (usd) => cur === "USD"
+            ? formatCurrency(usd, "USD")
+            : `${toLocal(usd)} ≈ ${formatCurrency(usd, "USD")}`;
 
-        let transferLabel = `Tipalti Fee (${formatCurrency(res.flatFeeUSD, "USD")}`;
+        el["bd-gross-label"].textContent = `Gross DevEx (${cur})`;
+        el["bd-gross"].textContent = toLocal(res.grossUSD);
+        el["bd-tax-label"].textContent = `Withholding Tax Treaty (${formatNumber(res.taxPct, 1)}%)`;
+        el["bd-tax"].textContent = toLocalDeduction(res.taxUSD);
+
+        let transferLabel = `Tipalti Fee (${withUSD(res.flatFeeUSD)}`;
         if (res.method.percentFee > 0) {
             transferLabel += ` + ${res.method.percentFee}%`;
             if (res.method.percentCapUSD !== null) {
-                transferLabel += `, cap $${res.method.percentCapUSD}`;
+                transferLabel += `, cap ${withUSD(res.method.percentCapUSD)}`;
             }
         }
         transferLabel += ")";
         el["bd-transfer-label"].textContent = transferLabel;
-        el["bd-transfer-usd"].textContent = res.transferFeeUSD > 0
-            ? `-${formatCurrency(res.transferFeeUSD, "USD")}`
-            : "$0.00";
+        el["bd-transfer"].textContent = toLocalDeduction(res.transferFeeUSD);
 
         el["bd-fx-label"].textContent = `Tipalti FX Conversion Fee (${formatNumber(res.fxFeePct, 2).replace(/\.00$/, "")}%)`;
-        el["bd-fx-usd"].textContent = res.fxFeeUSD > 0 ? `-${formatCurrency(res.fxFeeUSD, "USD")}` : "$0.00";
+        el["bd-fx"].textContent = toLocalDeduction(res.fxFeeUSD);
 
-        el["bd-net-usd"].textContent = `${formatCurrency(res.netUSD, "USD")} USD`;
-        el["bd-net-local-label"].textContent = `Estimated Payout (${cur})`;
-        el["bd-net-local"].textContent = `${formatCurrency(res.netLocal, cur)} ${cur}`;
+        el["bd-net-label"].textContent = `Net Payout (${cur})`;
+        el["bd-net"].textContent = `${formatCurrency(res.netLocal, cur)} ${cur}`;
 
-        el["bd-eff-rate"].textContent = res.robux > 0
-            ? `$${res.effectiveRateUSD.toFixed(5)} / R$`
-            : "$0.00000 / R$";
+        el["bd-eff-rate"].textContent = `${formatCurrency(res.effectiveRateUSD * ex, cur, 5)} / R$`;
+
+        el["bd-actual-take"].textContent = `${formatNumber(res.actualTakeRobux)} R$`;
+        el["bd-tax-offset"].textContent = Number.isFinite(res.taxOffsetRobux)
+            ? `${res.taxOffsetRobux > 0 ? "+" : ""}${formatNumber(res.taxOffsetRobux)} R$`
+            : "Not reachable at 100%";
 
         // Highlight active tax preset pills
         document.querySelectorAll("[data-tax-preset]").forEach((btn) => {
