@@ -203,6 +203,7 @@ body {
 /* Tab Switcher — Directly modeled after tamayaren.xyz .button-let */
 .tabs-nav {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: center;
     gap: 16px;
@@ -900,6 +901,15 @@ body {
     transform: scale(1.025);
 }
 
+.mp-action-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    background: var(--bg-white);
+    color: var(--ink-black);
+    box-shadow: none;
+    transform: none;
+}
+
 /* Card Footnote */
 .card-disclaimer {
     text-align: center;
@@ -963,8 +973,8 @@ body {
     }
 
     .tab-btn {
-        padding: 8px 16px;
-        font-size: 0.95rem;
+        padding: 8px 14px;
+        font-size: 0.92rem;
     }
 
     .two-col-inputs,
