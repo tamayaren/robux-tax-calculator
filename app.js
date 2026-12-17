@@ -169,7 +169,12 @@
         mpPrice: 1000,
         mpQty: 1,
         mpApplyDevexDeductions: false,
-        goalAmount: 1000
+        goalAmount: 1000,
+        earnInputMode: "currency",
+        earnAmount: 10000,
+        earnRobux: 1000000,
+        earnCutPct: 50,
+        earnBeforeFee: false
     };
 
     // Initialize fallback FX map
@@ -188,9 +193,11 @@
             "tab-btn-devex",
             "tab-btn-marketplace",
             "tab-btn-goal",
+            "tab-btn-earn",
             "panel-devex",
             "panel-marketplace",
             "panel-goal",
+            "panel-earn",
             // DevEx inputs
             "devex-robux",
             "devex-min-warning",
@@ -300,7 +307,58 @@
             "goal-cmp-old-val",
             "goal-cmp-new-val",
             "goal-cmp-us18-val",
-            "goal-send-btn"
+            "goal-send-btn",
+            // Game Earnings inputs
+            "earn-amount",
+            "earn-amount-label",
+            "earn-amount-hint",
+            "earn-prefix-currency",
+            "earn-prefix-robux",
+            "earn-presets-currency",
+            "earn-presets-robux",
+            "earn-before-fee",
+            "earn-cut-pct",
+            "earn-rate-select",
+            "earn-tax-pct",
+            "earn-edit-fees-btn",
+            "earn-fees-summary-text",
+            // Game Earnings outputs
+            "earn-net-local",
+            "earn-share-sub",
+            "earn-gross-sub",
+            "earn-min-warning",
+            "earn-min-warning-text",
+            "earn-fee-warning",
+            "earn-bd-spend-row",
+            "earn-bd-spend",
+            "earn-bd-market-row",
+            "earn-bd-market",
+            "earn-bd-game",
+            "earn-bd-others-label",
+            "earn-bd-others",
+            "earn-bd-share-label",
+            "earn-bd-share",
+            "earn-bd-rate-label",
+            "earn-bd-rate",
+            "earn-bd-gross-label",
+            "earn-bd-gross",
+            "earn-bd-tax-label",
+            "earn-bd-tax",
+            "earn-bd-transfer-label",
+            "earn-bd-transfer",
+            "earn-bd-fx-label",
+            "earn-bd-fx",
+            "earn-bd-net-label",
+            "earn-bd-net",
+            "earn-bd-retention",
+            "earn-cmp-title",
+            "earn-cmp-chip-old",
+            "earn-cmp-chip-new",
+            "earn-cmp-chip-us18",
+            "earn-cmp-old-val",
+            "earn-cmp-new-val",
+            "earn-cmp-us18-val",
+            "earn-send-btn"
         ];
         ids.forEach((id) => {
             el[id] = document.getElementById(id);
@@ -357,16 +415,19 @@
 
     // Core DevEx calculation (reused by all tabs)
     // `overrides` can swap the DevEx rate tier ({ rateId }) or the withholding % ({ taxPct }) without touching state.
+    // `overrides.grossUSD` sets an exact gross amount instead of Robux × rate (used when earnings are typed as money).
     function calculateDevEx(robuxAmount, applyDeductions = true, overrides = {}) {
         const robux = Math.max(0, Math.floor(Number(robuxAmount) || 0));
         const rateObj = DEVEX_RATES[overrides.rateId || state.devexRateId] || DEVEX_RATES.new;
         const method = TIPALTI_METHODS[state.payoutMethodId] || TIPALTI_METHODS.echeck;
         const exRate = getExchangeRate(state.currency);
 
-        const grossUSD = robux * rateObj.rate;
+        const grossUSD = overrides.grossUSD !== undefined
+            ? Math.max(0, Number(overrides.grossUSD) || 0)
+            : robux * rateObj.rate;
         const grossLocal = grossUSD * exRate;
 
-        if (!applyDeductions || robux === 0) {
+        if (!applyDeductions || grossUSD === 0) {
             return {
                 robux,
                 rateObj,
@@ -491,6 +552,89 @@
         return { target, reachable: true, robux, result: calculateDevEx(robux, true, calcOverrides) };
     }
 
+    // Whole Robux of `robux` at a `pct` cut, floored like Roblox splits.
+    // Snaps float drift (e.g. 300,000 × 33.33 / 100 landing a hair under 99,990) to the intended whole number.
+    function cutShare(robux, pct) {
+        const raw = (robux * pct) / 100;
+        const nearest = Math.round(raw);
+        return Math.abs(raw - nearest) <= raw * 1e-13 ? nearest : Math.floor(raw);
+    }
+
+    // Game earnings split by a profit cut, then cashed out through DevEx.
+    // Robux mode works in whole Robux (Roblox floors every split). Currency mode treats the typed amount
+    // as the earnings' DevEx value in the selected currency and keeps the money exact (Robux shown as ≈).
+    function calculateGameEarnings(overrides = {}) {
+        const rateObj = DEVEX_RATES[overrides.rateId || state.devexRateId] || DEVEX_RATES.new;
+        const exRate = getExchangeRate(state.currency);
+        const cutPct = clamp(Number(state.earnCutPct) || 0, 0, 100);
+        const beforeFee = state.earnBeforeFee;
+        const isCurrency = state.earnInputMode === "currency";
+        const calcOverrides = { rateId: rateObj.id };
+
+        let inputRobux, gameRobux, shareRobux, inputUSD, gameUSD, shareUSD, result;
+
+        if (isCurrency) {
+            inputUSD = Math.max(0, Number(state.earnAmount) || 0) / exRate;
+            gameUSD = beforeFee ? inputUSD * 0.7 : inputUSD;
+            shareUSD = gameUSD * (cutPct / 100);
+            inputRobux = inputUSD / rateObj.rate;
+            gameRobux = gameUSD / rateObj.rate;
+            shareRobux = shareUSD / rateObj.rate;
+            result = calculateDevEx(Math.round(shareRobux), true, { ...calcOverrides, grossUSD: shareUSD });
+        } else {
+            inputRobux = Math.max(0, Math.floor(Number(state.earnRobux) || 0));
+            // Integer-safe Roblox floor math, same as the Marketplace tab
+            gameRobux = beforeFee ? Math.floor((inputRobux * 70) / 100) : inputRobux;
+            shareRobux = cutShare(gameRobux, cutPct);
+            inputUSD = inputRobux * rateObj.rate;
+            gameUSD = gameRobux * rateObj.rate;
+            shareUSD = shareRobux * rateObj.rate;
+            result = calculateDevEx(shareRobux, true, calcOverrides);
+        }
+
+        // Smallest game earnings (in the same unit as the input) whose share reaches the DevEx minimum
+        let minInput = Infinity;
+        if (cutPct > 0) {
+            if (isCurrency) {
+                const minShareUSD = MIN_DEVEX_ROBUX * rateObj.rate;
+                const minGameUSD = minShareUSD / (cutPct / 100);
+                minInput = (beforeFee ? minGameUSD / 0.7 : minGameUSD) * exRate;
+            } else {
+                let g = Math.ceil((MIN_DEVEX_ROBUX * 100) / cutPct - 1e-9);
+                while (cutShare(g, cutPct) < MIN_DEVEX_ROBUX) g++;
+                while (g > 0 && cutShare(g - 1, cutPct) >= MIN_DEVEX_ROBUX) g--;
+                let spend = beforeFee ? Math.ceil((g * 100) / 70) : g;
+                if (beforeFee) {
+                    while (Math.floor((spend * 70) / 100) < g) spend++;
+                    while (spend > 0 && Math.floor(((spend - 1) * 70) / 100) >= g) spend--;
+                }
+                minInput = spend;
+            }
+        }
+
+        return {
+            isCurrency,
+            beforeFee,
+            cutPct,
+            rateObj,
+            exRate,
+            inputRobux,
+            gameRobux,
+            shareRobux,
+            othersRobux: gameRobux - shareRobux,
+            marketFeeRobux: inputRobux - gameRobux,
+            inputUSD,
+            gameUSD,
+            shareUSD,
+            othersUSD: gameUSD - shareUSD,
+            marketFeeUSD: inputUSD - gameUSD,
+            // Relative tolerance so an amount typed at exactly the minimum isn't flagged by float drift
+            belowMin: shareRobux > 0 && shareRobux < MIN_DEVEX_ROBUX * (1 - 1e-9),
+            minInput,
+            result
+        };
+    }
+
     // Persistence
     function saveState() {
         try {
@@ -506,7 +650,12 @@
                 mpPrice: state.mpPrice,
                 mpQty: state.mpQty,
                 mpApplyDevexDeductions: state.mpApplyDevexDeductions,
-                goalAmount: state.goalAmount
+                goalAmount: state.goalAmount,
+                earnInputMode: state.earnInputMode,
+                earnAmount: state.earnAmount,
+                earnRobux: state.earnRobux,
+                earnCutPct: state.earnCutPct,
+                earnBeforeFee: state.earnBeforeFee
             };
             localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
         } catch (_) {
@@ -519,7 +668,7 @@
             const raw = localStorage.getItem(STORAGE_KEY);
             if (!raw) return;
             const parsed = JSON.parse(raw);
-            if (parsed.activeTab === "devex" || parsed.activeTab === "marketplace" || parsed.activeTab === "goal") {
+            if (["devex", "marketplace", "goal", "earn"].includes(parsed.activeTab)) {
                 state.activeTab = parsed.activeTab;
             }
             if (CURRENCIES.some((c) => c.code === parsed.currency)) {
@@ -554,6 +703,21 @@
             }
             if (Number.isFinite(Number(parsed.goalAmount)) && Number(parsed.goalAmount) >= 0) {
                 state.goalAmount = Number(parsed.goalAmount);
+            }
+            if (parsed.earnInputMode === "currency" || parsed.earnInputMode === "robux") {
+                state.earnInputMode = parsed.earnInputMode;
+            }
+            if (Number.isFinite(Number(parsed.earnAmount)) && Number(parsed.earnAmount) >= 0) {
+                state.earnAmount = Number(parsed.earnAmount);
+            }
+            if (Number.isFinite(Number(parsed.earnRobux)) && Number(parsed.earnRobux) >= 0) {
+                state.earnRobux = Math.floor(Number(parsed.earnRobux));
+            }
+            if (Number.isFinite(Number(parsed.earnCutPct))) {
+                state.earnCutPct = clamp(Number(parsed.earnCutPct), 0, 100);
+            }
+            if (typeof parsed.earnBeforeFee === "boolean") {
+                state.earnBeforeFee = parsed.earnBeforeFee;
             }
         } catch (_) {
             // Ignore malformed storage
@@ -669,6 +833,10 @@
         el["mp-apply-deductions"].checked = state.mpApplyDevexDeductions;
         el["goal-amount"].value = state.goalAmount > 0 ? state.goalAmount : "";
         el["goal-tax-pct"].value = state.taxTreatyPct;
+        el["earn-tax-pct"].value = state.taxTreatyPct;
+        el["earn-cut-pct"].value = state.earnCutPct;
+        el["earn-before-fee"].checked = state.earnBeforeFee;
+        syncEarnAmountInput();
 
         syncRateCheckboxes();
         syncActiveTabUI();
@@ -683,13 +851,34 @@
             el[`rate-opt-${id}`].classList.toggle("selected", isSelected);
             el[`cmp-chip-${id}`].classList.toggle("active", isSelected);
             el[`goal-cmp-chip-${id}`].classList.toggle("active", isSelected);
+            el[`earn-cmp-chip-${id}`].classList.toggle("active", isSelected);
         });
         el["mp-rate-select"].value = state.devexRateId;
         el["goal-rate-select"].value = state.devexRateId;
+        el["earn-rate-select"].value = state.devexRateId;
+    }
+
+    // Game Earnings input shows money or Robux depending on the chosen mode
+    function syncEarnAmountInput() {
+        const isCurrency = state.earnInputMode === "currency";
+        const val = isCurrency ? state.earnAmount : state.earnRobux;
+        el["earn-amount"].value = val > 0 ? val : "";
+        el["earn-amount"].step = isCurrency ? "any" : "1000";
+        el["earn-amount"].placeholder = isCurrency ? "10000" : "1000000";
+        el["earn-amount"].inputMode = isCurrency ? "decimal" : "numeric";
+        el["earn-prefix-currency"].classList.toggle("hidden", !isCurrency);
+        el["earn-prefix-robux"].classList.toggle("hidden", isCurrency);
+        el["earn-presets-currency"].classList.toggle("hidden", !isCurrency);
+        el["earn-presets-robux"].classList.toggle("hidden", isCurrency);
+        document.querySelectorAll("[data-earn-mode]").forEach((btn) => {
+            const isActive = btn.getAttribute("data-earn-mode") === state.earnInputMode;
+            btn.classList.toggle("active", isActive);
+            btn.setAttribute("aria-pressed", String(isActive));
+        });
     }
 
     function syncActiveTabUI() {
-        ["devex", "marketplace", "goal"].forEach((tab) => {
+        ["devex", "marketplace", "goal", "earn"].forEach((tab) => {
             const isActive = state.activeTab === tab;
             el[`tab-btn-${tab}`].classList.toggle("active", isActive);
             el[`tab-btn-${tab}`].setAttribute("aria-selected", String(isActive));
@@ -985,31 +1174,155 @@
         });
     }
 
+    // Render Game Earnings Tab
+    function renderEarn() {
+        const cur = state.currency;
+        const meta = getCurrencyMeta(cur);
+        const ex = getExchangeRate(cur);
+        const method = TIPALTI_METHODS[state.payoutMethodId] || TIPALTI_METHODS.echeck;
+        const earn = calculateGameEarnings();
+        const res = earn.result;
+        // Percent with up to 2 decimals and no trailing zeros (50, 33.3, 12.25)
+        const pctStr = (pct) => formatNumber(pct, 2).replace(/\.?0+$/, "");
+        const cutStr = pctStr(earn.cutPct);
+
+        const toLocal = (usd) => formatCurrency(usd * ex, cur);
+        const toLocalDeduction = (usd) => usd > 0 ? `-${toLocal(usd)}` : toLocal(0);
+        const withUSD = (usd) => cur === "USD"
+            ? formatCurrency(usd, "USD")
+            : `${toLocal(usd)} ≈ ${formatCurrency(usd, "USD")}`;
+        // Robux mode shows whole Robux; currency mode shows money with its Robux equivalent
+        const robuxStr = (robux) => `${earn.isCurrency ? "≈ " : ""}${formatNumber(Math.round(robux))} R$`;
+        const amountStr = (usd, robux) => earn.isCurrency
+            ? `${toLocal(usd)} ≈ ${formatNumber(Math.round(robux))} R$`
+            : `${formatNumber(robux)} R$`;
+        const deductionStr = (usd, robux) => {
+            if (earn.isCurrency) return `${usd > 0 ? "-" : ""}${toLocal(usd)}`;
+            return `${robux > 0 ? "-" : ""}${formatNumber(robux)} R$`;
+        };
+
+        // Inputs reflect the mode, the selected currency and the shared tax %
+        el["earn-amount-label"].textContent = earn.isCurrency
+            ? `Game Earnings (${cur})`
+            : "Game Earnings (Robux)";
+        el["earn-amount-hint"].textContent = earn.isCurrency
+            ? "Valued at the DevEx rate"
+            : "Earned Robux";
+        el["earn-prefix-currency"].textContent = meta.symbol.trim();
+        if (document.activeElement !== el["earn-tax-pct"]) {
+            el["earn-tax-pct"].value = state.taxTreatyPct;
+        }
+
+        // Tipalti settings summary (edited on the DevEx tab)
+        const fxPct = clamp(Number(getEffectiveFxFeePct()) || 0, 0, 100);
+        let feeSummary = `${method.name}: ${withUSD(clamp(Number(getEffectiveFlatFeeUSD()) || 0, 0, 10000))} flat`;
+        if (method.percentFee > 0) {
+            feeSummary += ` + ${method.percentFee}%`;
+            if (method.percentCapUSD !== null) feeSummary += ` (cap ${withUSD(method.percentCapUSD)})`;
+        }
+        feeSummary += `, ${formatNumber(fxPct, 2).replace(/\.00$/, "")}% FX fee.`;
+        el["earn-fees-summary-text"].textContent = feeSummary;
+
+        // Hero
+        el["earn-net-local"].textContent = `${formatCurrency(res.netLocal, cur)} ${cur}`;
+        el["earn-share-sub"].textContent = `Your share: ${robuxStr(earn.shareRobux)}`;
+        el["earn-gross-sub"].textContent = earn.shareUSD > 0
+            ? `You earn ${toLocal(earn.shareUSD)} gross`
+            : "Enter game earnings and your cut";
+
+        // Warnings
+        el["earn-min-warning"].classList.toggle("hidden", !earn.belowMin);
+        if (earn.belowMin) {
+            const minStr = earn.isCurrency
+                ? `${formatCurrency(earn.minInput, cur)} ${cur}`
+                : `${formatNumber(earn.minInput)} R$`;
+            el["earn-min-warning-text"].textContent =
+                `Your share is below the ${formatNumber(MIN_DEVEX_ROBUX)} R$ minimum per DevEx request. ` +
+                `At a ${cutStr}% cut, the game needs ${earn.beforeFee ? "player spend" : "earnings"} of at least ${minStr} to reach it.`;
+        }
+        el["earn-fee-warning"].classList.toggle("hidden", !res.feesExceedPayout);
+
+        // Split of the game's earnings
+        el["earn-bd-spend-row"].classList.toggle("hidden", !earn.beforeFee);
+        el["earn-bd-market-row"].classList.toggle("hidden", !earn.beforeFee);
+        el["earn-bd-spend"].textContent = amountStr(earn.inputUSD, earn.inputRobux);
+        el["earn-bd-market"].textContent = deductionStr(earn.marketFeeUSD, earn.marketFeeRobux);
+        el["earn-bd-game"].textContent = amountStr(earn.gameUSD, earn.gameRobux);
+        el["earn-bd-others-label"].textContent = `Others' Share (${pctStr(100 - earn.cutPct)}%)`;
+        el["earn-bd-others"].textContent = deductionStr(earn.othersUSD, earn.othersRobux);
+        el["earn-bd-share-label"].textContent = `Your Share (${cutStr}%)`;
+        el["earn-bd-share"].textContent = amountStr(earn.shareUSD, earn.shareRobux);
+
+        // DevEx breakdown of your share, in the selected currency
+        el["earn-bd-rate-label"].textContent = `DevEx Rate (${earn.rateObj.label.replace(" DevEx Rate", "")})`;
+        el["earn-bd-rate"].textContent = cur === "USD"
+            ? `${formatCurrency(earn.rateObj.rate, "USD", 4)} / R$`
+            : `${formatCurrency(earn.rateObj.rate, "USD", 4)} ≈ ${formatCurrency(earn.rateObj.rate * ex, cur, 5)} / R$`;
+        el["earn-bd-gross-label"].textContent = `You Earn (Gross DevEx, ${cur})`;
+        el["earn-bd-gross"].textContent = toLocal(res.grossUSD);
+        el["earn-bd-tax-label"].textContent = `Withholding Tax Treaty (${formatNumber(res.taxPct, 1)}%)`;
+        el["earn-bd-tax"].textContent = toLocalDeduction(res.taxUSD);
+
+        let transferLabel = `Tipalti Fee (${withUSD(res.flatFeeUSD || clamp(Number(getEffectiveFlatFeeUSD()) || 0, 0, 10000))}`;
+        if (method.percentFee > 0) {
+            transferLabel += ` + ${method.percentFee}%`;
+            if (method.percentCapUSD !== null) {
+                transferLabel += `, cap ${withUSD(method.percentCapUSD)}`;
+            }
+        }
+        transferLabel += ")";
+        el["earn-bd-transfer-label"].textContent = transferLabel;
+        el["earn-bd-transfer"].textContent = toLocalDeduction(res.transferFeeUSD);
+
+        el["earn-bd-fx-label"].textContent = `Tipalti FX Conversion Fee (${formatNumber(fxPct, 2).replace(/\.00$/, "")}%)`;
+        el["earn-bd-fx"].textContent = toLocalDeduction(res.fxFeeUSD);
+
+        el["earn-bd-net-label"].textContent = `You Get from DevEx (${cur})`;
+        el["earn-bd-net"].textContent = `${formatCurrency(res.netLocal, cur)} ${cur}`;
+        el["earn-bd-retention"].textContent = `${formatNumber(res.retentionPct, 1)}%`;
+
+        // Per rate tier: payout in Robux mode; in currency mode the money is fixed, so show the Robux your share is worth
+        el["earn-cmp-title"].textContent = earn.isCurrency
+            ? "Your Share in Robux per Rate Tier"
+            : "DevEx Payout per Rate Tier";
+        ["old", "new", "us18"].forEach((id) => {
+            const cEarn = calculateGameEarnings({ rateId: id });
+            el[`earn-cmp-${id}-val`].textContent = earn.isCurrency
+                ? `≈ ${formatNumber(Math.round(cEarn.shareRobux))} R$`
+                : formatCurrency(cEarn.result.netLocal, cur);
+        });
+
+        el["earn-send-btn"].disabled = Math.round(earn.shareRobux) === 0;
+
+        // Highlight presets
+        const currentAmount = earn.isCurrency ? state.earnAmount : state.earnRobux;
+        const activePresetRow = earn.isCurrency ? el["earn-presets-currency"] : el["earn-presets-robux"];
+        document.querySelectorAll("[data-earn-preset]").forEach((btn) => {
+            const val = Number(btn.getAttribute("data-earn-preset"));
+            btn.classList.toggle("active", activePresetRow.contains(btn) && val === currentAmount);
+        });
+        document.querySelectorAll("[data-earn-cut-preset]").forEach((btn) => {
+            const val = Number(btn.getAttribute("data-earn-cut-preset"));
+            btn.classList.toggle("active", Math.abs(val - earn.cutPct) < 0.001);
+        });
+    }
+
     function renderAll() {
         renderDevEx();
         renderMarketplace();
         renderGoal();
+        renderEarn();
     }
 
     // Event Wiring
     function bindEvents() {
         // Tab switching
-        el["tab-btn-devex"].addEventListener("click", () => {
-            state.activeTab = "devex";
-            syncActiveTabUI();
-            saveState();
-        });
-
-        el["tab-btn-marketplace"].addEventListener("click", () => {
-            state.activeTab = "marketplace";
-            syncActiveTabUI();
-            saveState();
-        });
-
-        el["tab-btn-goal"].addEventListener("click", () => {
-            state.activeTab = "goal";
-            syncActiveTabUI();
-            saveState();
+        ["devex", "marketplace", "goal", "earn"].forEach((tab) => {
+            el[`tab-btn-${tab}`].addEventListener("click", () => {
+                state.activeTab = tab;
+                syncActiveTabUI();
+                saveState();
+            });
         });
 
         // Global Currency
@@ -1075,6 +1388,7 @@
 
             cmpChip.addEventListener("click", selectRate);
             el[`goal-cmp-chip-${id}`].addEventListener("click", selectRate);
+            el[`earn-cmp-chip-${id}`].addEventListener("click", selectRate);
         });
 
         // Tipalti Method
@@ -1243,6 +1557,107 @@
             if (!goal.reachable || goal.robux === 0) return;
             state.devexRobux = goal.robux;
             el["devex-robux"].value = goal.robux;
+            state.activeTab = "devex";
+            syncActiveTabUI();
+            renderAll();
+            saveState();
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        });
+
+        // Game Earnings: currency / Robux input mode
+        document.querySelectorAll("[data-earn-mode]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                state.earnInputMode = btn.getAttribute("data-earn-mode") === "robux" ? "robux" : "currency";
+                syncEarnAmountInput();
+                renderEarn();
+                saveState();
+            });
+        });
+
+        // Game Earnings amount input (money or Robux, depending on the mode)
+        el["earn-amount"].addEventListener("input", (e) => {
+            const val = Math.max(0, Number(e.target.value) || 0);
+            if (state.earnInputMode === "currency") {
+                state.earnAmount = val;
+            } else {
+                state.earnRobux = Math.floor(val);
+            }
+            renderEarn();
+            saveState();
+        });
+
+        // Game Earnings presets
+        document.querySelectorAll("[data-earn-preset]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const val = Number(btn.getAttribute("data-earn-preset"));
+                if (state.earnInputMode === "currency") {
+                    state.earnAmount = val;
+                } else {
+                    state.earnRobux = val;
+                }
+                el["earn-amount"].value = val;
+                renderEarn();
+                saveState();
+            });
+        });
+
+        // Game Earnings: amount is player spend before Roblox's 30% fee
+        el["earn-before-fee"].addEventListener("change", (e) => {
+            state.earnBeforeFee = e.target.checked;
+            renderEarn();
+            saveState();
+        });
+
+        // Profit cut input and presets
+        el["earn-cut-pct"].addEventListener("input", (e) => {
+            state.earnCutPct = clamp(Number(e.target.value) || 0, 0, 100);
+            renderEarn();
+            saveState();
+        });
+
+        document.querySelectorAll("[data-earn-cut-preset]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const val = Number(btn.getAttribute("data-earn-cut-preset"));
+                state.earnCutPct = val;
+                el["earn-cut-pct"].value = val;
+                renderEarn();
+                saveState();
+            });
+        });
+
+        // Game Earnings synced DevEx rate dropdown
+        el["earn-rate-select"].addEventListener("change", (e) => {
+            if (DEVEX_RATES[e.target.value]) {
+                state.devexRateId = e.target.value;
+                syncRateCheckboxes();
+                renderAll();
+                saveState();
+            }
+        });
+
+        // Game Earnings synced withholding % input
+        el["earn-tax-pct"].addEventListener("input", (e) => {
+            state.taxTreatyPct = clamp(Number(e.target.value) || 0, 0, 100);
+            el["tax-treaty-pct"].value = state.taxTreatyPct;
+            el["tax-treaty-preset"].value = "0";
+            renderAll();
+            saveState();
+        });
+
+        // Jump to the DevEx tab to edit Tipalti fees
+        el["earn-edit-fees-btn"].addEventListener("click", () => {
+            state.activeTab = "devex";
+            syncActiveTabUI();
+            saveState();
+            el["tipalti-method"].scrollIntoView({ behavior: "smooth", block: "center" });
+        });
+
+        // Send your share (in Robux) to the DevEx tab
+        el["earn-send-btn"].addEventListener("click", () => {
+            const shareRobux = Math.round(calculateGameEarnings().shareRobux);
+            if (shareRobux === 0) return;
+            state.devexRobux = shareRobux;
+            el["devex-robux"].value = shareRobux;
             state.activeTab = "devex";
             syncActiveTabUI();
             renderAll();
