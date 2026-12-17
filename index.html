@@ -5,11 +5,11 @@
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Robux Tax Calculator</title>
-    <meta name="description" content="Calculate Roblox DevEx payouts across currencies, Old/New/U.S. 18+ DevEx rates, Tipalti wire/PayPal/FX fees, withholding tax treaties, and Marketplace earnings for Premium &amp; Non-Premium users, and the Robux needed for a target payout.">
+    <meta name="description" content="Calculate Roblox DevEx payouts across currencies, Old/New/U.S. 18+ DevEx rates, Tipalti wire/PayPal/FX fees, withholding tax treaties, and Marketplace earnings for Premium &amp; Non-Premium users, the Robux needed for a target payout, and your DevEx payout from a profit cut of a game's earnings.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./styles.css?v=3">
+    <link rel="stylesheet" href="./styles.css?v=4">
 </head>
 <body>
     <!-- Slowly Rotating Monochrome Spiral Background (matching tamayaren.xyz) -->
@@ -38,7 +38,7 @@
             </div>
             <div>
                 <h1>Robux Calculator</h1>
-                <p class="card-header-sub">DevEx, Marketplace &amp; Target Payout</p>
+                <p class="card-header-sub">DevEx, Marketplace, Target Payout &amp; Game Earnings</p>
             </div>
 
             <!-- Currency Selector & Live FX Indicator -->
@@ -62,6 +62,9 @@
             </button>
             <button id="tab-btn-goal" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-goal" type="button">
                 Target Payout
+            </button>
+            <button id="tab-btn-earn" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-earn" type="button">
+                Game Earnings
             </button>
         </nav>
 
@@ -619,12 +622,231 @@
             </div>
         </section>
 
+        <!-- TAB 4: GAME EARNINGS (PROFIT CUT) CALCULATOR -->
+        <section id="panel-earn" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-earn">
+            <div class="devex-grid">
+                <!-- Left Column: Game Earnings & Profit Cut -->
+                <div class="section-stack">
+                    <!-- Game Earnings Input -->
+                    <div class="field-group">
+                        <div class="field-header">
+                            <label id="earn-amount-label" class="field-label" for="earn-amount">Game Earnings (USD)</label>
+                            <span id="earn-amount-hint" class="field-hint">Valued at the DevEx rate</span>
+                        </div>
+                        <div class="preset-row" role="group" aria-label="Enter game earnings as">
+                            <button type="button" class="preset-btn" data-earn-mode="currency">In Currency</button>
+                            <button type="button" class="preset-btn" data-earn-mode="robux">In Robux</button>
+                        </div>
+                        <div class="input-wrapper">
+                            <span id="earn-prefix-currency" class="input-prefix" aria-hidden="true">$</span>
+                            <span id="earn-prefix-robux" class="input-prefix hidden" aria-hidden="true">
+                                <svg class="robux-svg" viewBox="0 0 24 24" fill="none">
+                                    <path d="M12 2L20.66 7V17L12 22L3.34 17V7L12 2Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                                    <rect x="9.5" y="9.5" width="5" height="5" rx="0.8" fill="currentColor"/>
+                                </svg>
+                            </span>
+                            <input id="earn-amount" class="text-input mono large has-prefix" type="number" min="0" step="any" placeholder="10000" inputmode="decimal">
+                        </div>
+                        <div id="earn-presets-currency" class="preset-row" aria-label="Quick game earnings presets">
+                            <button type="button" class="preset-btn" data-earn-preset="1000">1,000</button>
+                            <button type="button" class="preset-btn" data-earn-preset="5000">5,000</button>
+                            <button type="button" class="preset-btn" data-earn-preset="10000">10,000</button>
+                            <button type="button" class="preset-btn" data-earn-preset="50000">50,000</button>
+                            <button type="button" class="preset-btn" data-earn-preset="100000">100,000</button>
+                            <button type="button" class="preset-btn" data-earn-preset="1000000">1M</button>
+                        </div>
+                        <div id="earn-presets-robux" class="preset-row hidden" aria-label="Quick game Robux presets">
+                            <button type="button" class="preset-btn" data-earn-preset="100000">100k</button>
+                            <button type="button" class="preset-btn" data-earn-preset="500000">500k</button>
+                            <button type="button" class="preset-btn" data-earn-preset="1000000">1M</button>
+                            <button type="button" class="preset-btn" data-earn-preset="5000000">5M</button>
+                            <button type="button" class="preset-btn" data-earn-preset="10000000">10M</button>
+                            <button type="button" class="preset-btn" data-earn-preset="50000000">50M</button>
+                        </div>
+                        <label class="inline-checkbox" for="earn-before-fee">
+                            <input id="earn-before-fee" type="checkbox">
+                            <span>Amount is player spend (before Roblox's 30% fee)</span>
+                        </label>
+                    </div>
+
+                    <!-- Profit Cut -->
+                    <div class="field-group">
+                        <div class="field-header">
+                            <label class="field-label" for="earn-cut-pct">Your Profit Cut (%)</label>
+                            <span class="field-hint">Your share of the game</span>
+                        </div>
+                        <div class="input-wrapper">
+                            <input id="earn-cut-pct" class="text-input mono has-suffix" type="number" min="0" max="100" step="any" value="50" inputmode="decimal">
+                            <span class="input-suffix">%</span>
+                        </div>
+                        <div class="preset-row" aria-label="Common profit cuts">
+                            <button type="button" class="preset-btn" data-earn-cut-preset="10">10%</button>
+                            <button type="button" class="preset-btn" data-earn-cut-preset="20">20%</button>
+                            <button type="button" class="preset-btn" data-earn-cut-preset="25">25%</button>
+                            <button type="button" class="preset-btn" data-earn-cut-preset="50">50%</button>
+                            <button type="button" class="preset-btn" data-earn-cut-preset="75">75%</button>
+                            <button type="button" class="preset-btn" data-earn-cut-preset="100">100%</button>
+                        </div>
+                    </div>
+
+                    <!-- Synced DevEx Rate -->
+                    <div class="field-group">
+                        <div class="field-header">
+                            <label class="field-label" for="earn-rate-select">DevEx Rate (Synced)</label>
+                            <span class="field-hint">Old, New &amp; U.S. rates</span>
+                        </div>
+                        <select id="earn-rate-select" class="select-input">
+                            <option value="new">New — $0.0038 / R$</option>
+                            <option value="old">Old — $0.0035 / R$</option>
+                            <option value="us18">U.S. 18+ — $0.0054 / R$</option>
+                        </select>
+                    </div>
+
+                    <!-- Synced Withholding Tax Treaty -->
+                    <div class="field-group">
+                        <div class="field-header">
+                            <label class="field-label" for="earn-tax-pct">Withholding Tax Treaty (%)</label>
+                            <span class="field-hint">Synced with DevEx tab</span>
+                        </div>
+                        <div class="input-wrapper">
+                            <input id="earn-tax-pct" class="text-input mono has-suffix" type="number" min="0" max="100" step="0.5" value="0">
+                            <span class="input-suffix">%</span>
+                        </div>
+                        <div class="preset-row" aria-label="Common withholding tax rates">
+                            <button type="button" class="preset-btn active" data-tax-preset="0">0%</button>
+                            <button type="button" class="preset-btn" data-tax-preset="5">5%</button>
+                            <button type="button" class="preset-btn" data-tax-preset="10">10%</button>
+                            <button type="button" class="preset-btn" data-tax-preset="15">15%</button>
+                            <button type="button" class="preset-btn" data-tax-preset="30">30%</button>
+                        </div>
+                    </div>
+
+                    <!-- Tipalti Settings Summary (edited on the DevEx tab) -->
+                    <div class="field-group">
+                        <div class="field-header">
+                            <span class="field-label">Tipalti Fees (Synced)</span>
+                            <button id="earn-edit-fees-btn" type="button" class="reset-link">Edit on DevEx tab</button>
+                        </div>
+                        <div class="notice-banner">
+                            <span>ℹ</span>
+                            <span id="earn-fees-summary-text">eCheck / Local Bank Transfer</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Column: Your Share & DevEx Breakdown -->
+                <div>
+                    <div class="section-heading">
+                        <h2>Your DevEx Payout</h2>
+                        <span>After Tax &amp; Tipalti</span>
+                    </div>
+
+                    <div class="hero-payout">
+                        <div class="hero-label">You Get from DevEx</div>
+                        <div id="earn-net-local" class="hero-amount">$0.00 USD</div>
+                        <div class="hero-sub">
+                            <span id="earn-share-sub">Your share: 0 R$</span>
+                            <span id="earn-gross-sub">You earn $0.00 gross</span>
+                        </div>
+                    </div>
+
+                    <div id="earn-min-warning" class="notice-banner strong hidden" style="margin-bottom: 12px;" role="status">
+                        <span>⚠</span>
+                        <span id="earn-min-warning-text">Roblox requires at least 30,000 Earned Robux per DevEx request.</span>
+                    </div>
+
+                    <div id="earn-fee-warning" class="notice-banner strong hidden" style="margin-bottom: 12px;" role="status">
+                        <span>⚠</span>
+                        <span>Tipalti transfer fees exceed your after-tax payout for this share.</span>
+                    </div>
+
+                    <div class="breakdown-list">
+                        <div id="earn-bd-spend-row" class="breakdown-row hidden">
+                            <span class="label">Player Spend</span>
+                            <span id="earn-bd-spend" class="val">0 R$</span>
+                        </div>
+                        <div id="earn-bd-market-row" class="breakdown-row hidden">
+                            <span class="label">Roblox Fee (30%)</span>
+                            <span id="earn-bd-market" class="val muted">-0 R$</span>
+                        </div>
+                        <div class="breakdown-row">
+                            <span class="label">Game Earnings</span>
+                            <span id="earn-bd-game" class="val">0 R$</span>
+                        </div>
+                        <div class="breakdown-row">
+                            <span id="earn-bd-others-label" class="label">Others' Share (50%)</span>
+                            <span id="earn-bd-others" class="val muted">-0 R$</span>
+                        </div>
+                        <div class="breakdown-row total">
+                            <span id="earn-bd-share-label" class="label">Your Share (50%)</span>
+                            <span id="earn-bd-share" class="val">0 R$</span>
+                        </div>
+                        <div class="breakdown-divider"></div>
+                        <div class="breakdown-row">
+                            <span id="earn-bd-rate-label" class="label">DevEx Rate (New)</span>
+                            <span id="earn-bd-rate" class="val">$0.0038 / R$</span>
+                        </div>
+                        <div class="breakdown-row">
+                            <span id="earn-bd-gross-label" class="label">You Earn (Gross DevEx, USD)</span>
+                            <span id="earn-bd-gross" class="val">$0.00</span>
+                        </div>
+                        <div class="breakdown-row">
+                            <span id="earn-bd-tax-label" class="label">Withholding Tax Treaty (0%)</span>
+                            <span id="earn-bd-tax" class="val muted">$0.00</span>
+                        </div>
+                        <div class="breakdown-row">
+                            <span id="earn-bd-transfer-label" class="label">Tipalti Fee</span>
+                            <span id="earn-bd-transfer" class="val muted">$0.00</span>
+                        </div>
+                        <div class="breakdown-row">
+                            <span id="earn-bd-fx-label" class="label">Tipalti FX Conversion Fee (0%)</span>
+                            <span id="earn-bd-fx" class="val muted">$0.00</span>
+                        </div>
+                        <div class="breakdown-divider"></div>
+                        <div class="breakdown-row total">
+                            <span id="earn-bd-net-label" class="label">You Get from DevEx (USD)</span>
+                            <span id="earn-bd-net" class="val">$0.00 USD</span>
+                        </div>
+                        <div class="breakdown-row">
+                            <span class="label">Kept After Deductions</span>
+                            <span id="earn-bd-retention" class="val">0%</span>
+                        </div>
+                    </div>
+
+                    <div class="field-group">
+                        <div class="field-header">
+                            <span id="earn-cmp-title" class="field-label">DevEx Payout per Rate Tier</span>
+                            <span class="field-hint">Click to switch</span>
+                        </div>
+                        <div class="comparison-grid">
+                            <div id="earn-cmp-chip-old" class="compare-chip">
+                                <div class="compare-chip-title">Old ($0.0035)</div>
+                                <div id="earn-cmp-old-val" class="compare-chip-val">$0.00</div>
+                            </div>
+                            <div id="earn-cmp-chip-new" class="compare-chip active">
+                                <div class="compare-chip-title">New ($0.0038)</div>
+                                <div id="earn-cmp-new-val" class="compare-chip-val">$0.00</div>
+                            </div>
+                            <div id="earn-cmp-chip-us18" class="compare-chip">
+                                <div class="compare-chip-title">U.S. ($0.0054)</div>
+                                <div id="earn-cmp-us18-val" class="compare-chip-val">$0.00</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button id="earn-send-btn" type="button" class="mp-action-btn" style="margin-top: 14px;">
+                        Send Your Share to DevEx Tab →
+                    </button>
+                </div>
+            </div>
+        </section>
+
         <p class="card-disclaimer">Estimates only — verify exact Tipalti fees, FX rates, and W-8BEN/W-9 tax treaties in Roblox Creator Hub.</p>
     </main>
 
     <!-- Fixed Bottom-Right Watermark (matching tamayaren.xyz) -->
     <p class="fixed-watermark">Tamayaren © 2026</p>
 
-    <script src="./app.js?v=3"></script>
+    <script src="./app.js?v=4"></script>
 </body>
 </html>
